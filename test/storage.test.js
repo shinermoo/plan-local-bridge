@@ -12,6 +12,7 @@ test("credential-like JSON is owner-only and atomic target is 0600", async () =>
   const stat = await fs.stat(file);
   assert.equal(stat.mode & 0o777, 0o600);
   const dirStat = await fs.stat(dir);
+  // mkdtemp may begin at 0700; writeProtectedJson enforces containing dir to 0700.
   assert.equal(dirStat.mode & 0o077, 0);
 });
 
