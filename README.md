@@ -26,15 +26,47 @@ npm test
 
 ## Start
 
-For local standalone use only:
+The default exact model remains:
+
+```text
+gpt-5.6-sol
+```
+
+To run against a different explicitly supported exact model, set `PLAN_BRIDGE_MODEL` at process start. The current bridge allowlist is intentionally small:
+
+- `gpt-5.6-sol`
+- `gpt-6.2-sol`
+
+No alias, model substitution, or fallback is performed.
+
+For local standalone use:
 
 ```bash
+npm start
+```
+
+For an explicit GPT-6.2 Sol test:
+
+```bash
+PLAN_BRIDGE_MODEL="gpt-6.2-sol" \
+PLAN_BRIDGE_MAX_CALLS=1 \
 npm start
 ```
 
 For integration with one HTTPS browser Origin:
 
 ```bash
+PLAN_BRIDGE_MODEL="gpt-6.2-sol" \
+PLAN_BRIDGE_ALLOWED_ORIGIN="https://example.invalid" \
+PLAN_BRIDGE_MAX_CALLS=1 \
+npm start
+```
+
+On macOS, if your default `~/.config` location is not writable, use an owner-only application directory:
+
+```bash
+PLAN_BRIDGE_CONFIG_DIR="$HOME/Library/Application Support/plan-local-bridge" \
+PLAN_BRIDGE_MODEL="gpt-6.2-sol" \
 PLAN_BRIDGE_ALLOWED_ORIGIN="https://example.invalid" \
 PLAN_BRIDGE_MAX_CALLS=1 \
 npm start
@@ -43,6 +75,7 @@ npm start
 The process prints:
 
 - the loopback address (`127.0.0.1` only),
+- the selected exact model,
 - a high-entropy pairing code,
 - the local test page URL.
 
@@ -65,13 +98,13 @@ The first registration uses:
 
 The callback's issued `client_id` is saved. `dynamic_agent_client` is never saved as the issued ID.
 
-Credentials live under `~/.config/plan-local-bridge/` by default. The directory is `0700`; credential and host files are `0600`. Access, refresh and ID tokens are never returned to browser APIs.
+Credentials live under `~/.config/plan-local-bridge/` by default, or the explicitly configured `PLAN_BRIDGE_CONFIG_DIR`. The directory is `0700`; credential and host files are `0600`. Access, refresh and ID tokens are never returned to browser APIs.
 
 ## Exact model gate
 
-`GET /api/models` calls the official `https://api.openai.com/v1/models` endpoint with the current OAuth access token. The bridge reports whether the exact visible slug `gpt-5.6-sol` exists.
+`GET /api/models` calls the official `https://api.openai.com/v1/models` endpoint with the current OAuth access token. The bridge reports whether the **selected exact slug** exists.
 
-`POST /api/llm` repeats this exact-model check before inference. Missing exact model means fail closed. There is no alias and no fallback.
+`POST /api/llm` validates that the request itself names the same selected exact model, repeats the account-specific exact-model check, and only then counts the one permitted inference attempt. Missing exact model means fail closed.
 
 ## Responses request
 
@@ -79,7 +112,7 @@ The bridge accepts only a strict payload shape and rebuilds the outbound request
 
 ```json
 {
-  "model": "gpt-5.6-sol",
+  "model": "<selected exact model>",
   "instructions": "...",
   "input": [{"role":"user","content":"..."}],
   "store": false,
@@ -90,7 +123,7 @@ The bridge accepts only a strict payload shape and rebuilds the outbound request
 
 Preview-unsupported fields such as `max_output_tokens`, `previous_response_id`, `background`, conversation state fields, temperature controls and hosted tools are rejected rather than forwarded.
 
-Inference is considered successful only after the OpenAI SSE stream contains `response.completed`. `response.failed`, `response.incomplete`, explicit error events, or a stream that ends without `response.completed` are failures.
+Inference is considered successful only after the OpenAI SSE stream contains `response.completed`, and the returned model must equal the selected exact model. `response.failed`, `response.incomplete`, explicit error events, a model mismatch, or a stream that ends without `response.completed` are failures.
 
 ## Browser integration security
 
@@ -108,7 +141,7 @@ The bridge refreshes near access-token expiry using the saved issued `client_id`
 
 ## Logging
 
-The bridge logs only request method/path and limited error metadata. It does not log Authorization headers, tokens, prompt bodies, instructions, or input text.
+The bridge logs only request method/path, selected exact model, and limited error metadata. It does not log Authorization headers, tokens, prompt bodies, instructions, or input text.
 
 ## Tests
 
@@ -116,7 +149,7 @@ The bridge logs only request method/path and limited error metadata. It does not
 npm test
 ```
 
-Tests cover PKCE/state/nonce, ID-token verification, protected file modes, exact Origin/PNA/pairing, exact-model gating, unsupported field rejection, successful `response.completed`, failed/incomplete streams, loopback binding, call limits, and log redaction.
+Tests cover PKCE/state/nonce, ID-token verification, protected file modes, exact Origin/PNA/pairing, explicit model selection, exact-model gating, unsupported field rejection, successful `response.completed`, failed/incomplete streams, loopback binding, call limits, and log redaction.
 
 See [THREAT_MODEL.md](./THREAT_MODEL.md).
 

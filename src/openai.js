@@ -1,8 +1,9 @@
 import {
-  EXACT_MODEL,
+  DEFAULT_MODEL,
   OPENAI_MODELS,
   OPENAI_RESPONSES,
   UNSUPPORTED_FIELDS,
+  resolveSelectedModel,
 } from "./constants.js";
 
 export function normalizeVisibleModels(data) {
@@ -12,29 +13,31 @@ export function normalizeVisibleModels(data) {
     .map((m) => ({ slug: m.slug, display_name: m.display_name || m.slug }));
 }
 
-export async function checkExactModel(accessToken, { fetchImpl = fetch, model = EXACT_MODEL } = {}) {
+export async function checkExactModel(accessToken, { fetchImpl = fetch, model = DEFAULT_MODEL } = {}) {
+  const selectedModel = resolveSelectedModel(model);
   const response = await fetchImpl(OPENAI_MODELS, {
     headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`models_http_${response.status}:${data.error?.code || data.error || "unknown"}`);
   const visible = normalizeVisibleModels(data);
-  return { exact: visible.some((item) => item.slug === model), model, visible };
+  return { exact: visible.some((item) => item.slug === selectedModel), model: selectedModel, visible };
 }
 
-export function buildPlanInferenceBody(input) {
+export function buildPlanInferenceBody(input, { model = DEFAULT_MODEL } = {}) {
+  const selectedModel = resolveSelectedModel(model);
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("invalid_payload");
   for (const key of UNSUPPORTED_FIELDS) {
     if (Object.hasOwn(input, key)) throw new Error(`unsupported_field:${key}`);
   }
-  if (input.model !== EXACT_MODEL) throw new Error("exact_model_required");
+  if (input.model !== selectedModel) throw new Error(`exact_model_required:${selectedModel}`);
   if (input.store !== false) throw new Error("store_false_required");
   if (input.stream !== true) throw new Error("stream_true_required");
   if (!Array.isArray(input.input)) throw new Error("input_array_required");
   if (typeof input.instructions !== "string" || !input.instructions.trim()) throw new Error("instructions_required");
   if (input.reasoning?.effort !== "low" || Object.keys(input.reasoning || {}).length !== 1) throw new Error("reasoning_low_required");
   return {
-    model: EXACT_MODEL,
+    model: selectedModel,
     instructions: input.instructions,
     input: input.input,
     store: false,
@@ -43,8 +46,9 @@ export function buildPlanInferenceBody(input) {
   };
 }
 
-export async function streamResponse(accessToken, body, { fetchImpl = fetch, onDelta = () => {} } = {}) {
-  const outbound = buildPlanInferenceBody(body);
+export async function streamResponse(accessToken, body, { fetchImpl = fetch, onDelta = () => {}, model = DEFAULT_MODEL } = {}) {
+  const selectedModel = resolveSelectedModel(model);
+  const outbound = buildPlanInferenceBody(body, { model: selectedModel });
   const response = await fetchImpl(OPENAI_RESPONSES, {
     method: "POST",
     headers: {
@@ -98,13 +102,14 @@ export async function streamResponse(accessToken, body, { fetchImpl = fetch, onD
     }
     if (terminalFailure) break;
   }
+
   if (terminalFailure) {
     const code = terminalFailure?.response?.error?.code || terminalFailure?.error?.code || terminalFailure?.type || "response_failed";
     throw new Error(`response_terminal_failure:${code}`);
   }
   if (!completed) throw new Error("stream_ended_without_response_completed");
-  const actualModel = completed.model || EXACT_MODEL;
-  if (actualModel !== EXACT_MODEL) throw new Error(`response_model_mismatch:${actualModel}`);
+  const actualModel = completed.model || selectedModel;
+  if (actualModel !== selectedModel) throw new Error(`response_model_mismatch:${actualModel}`);
   const usage = completed?.usage && typeof completed.usage === "object" ? {
     input_tokens: Number(completed.usage.input_tokens || 0),
     output_tokens: Number(completed.usage.output_tokens || 0),

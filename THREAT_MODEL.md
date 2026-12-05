@@ -24,9 +24,10 @@
 - Credentials are written atomically to owner-only Unix files (`0600`) under an owner-only directory (`0700`).
 - OAuth tokens are never returned by `/api/status`, `/api/models`, or `/api/llm`.
 - Logs intentionally omit request bodies, Authorization headers, instructions, prompt text, and tokens.
-- `/api/llm` rebuilds a strict Responses payload and rejects unsupported fields, alternate models, tools, and non-streaming requests.
-- The exact model gate is checked with the same access token before every inference.
-- No fallback provider or alternate OpenAI model exists in this project.
+- The selected model is an explicit process-start choice from a small allowlist. Unknown models are rejected.
+- `/api/llm` requires the request model to exactly equal that selected model, rebuilds a strict Responses payload, and rejects unsupported fields and hosted tools.
+- The selected exact model is checked with the same access token before every inference.
+- No fallback provider or alternate model substitution exists in this project.
 - A per-process call limit can be set with `PLAN_BRIDGE_MAX_CALLS`; the default is 1.
 
 ## Non-goals

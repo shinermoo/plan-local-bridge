@@ -9,7 +9,21 @@ export const OPENAI_RESOURCE = "https://api.openai.com/v1";
 export const OPENAI_MODELS = "https://api.openai.com/v1/models";
 export const OPENAI_RESPONSES = "https://api.openai.com/v1/responses";
 export const DYNAMIC_CLIENT_ID = "dynamic_agent_client";
-export const EXACT_MODEL = "gpt-5.6-sol";
+export const DEFAULT_MODEL = "gpt-5.6-sol";
+export const ALLOWED_EXACT_MODELS = Object.freeze([
+  "gpt-5.6-sol",
+  "gpt-6.2-sol",
+]);
+export const EXACT_MODEL = DEFAULT_MODEL;
+
+export function resolveSelectedModel(value = process.env.PLAN_BRIDGE_MODEL || DEFAULT_MODEL) {
+  const model = String(value || "").trim();
+  if (!ALLOWED_EXACT_MODELS.includes(model)) {
+    throw new Error(`unsupported_exact_model:${model || "<empty>"}`);
+  }
+  return model;
+}
+
 export const REQUIRED_SCOPES = Object.freeze([
   "openid",
   "profile",

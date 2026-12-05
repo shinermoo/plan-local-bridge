@@ -3,14 +3,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  DEFAULT_MODEL,
   DEFAULT_PORT,
-  EXACT_MODEL,
   LOOPBACK_HOST,
   MAX_REQUEST_BYTES,
   PAIR_HEADER,
+  resolveSelectedModel,
 } from "./constants.js";
 import { beginAuthorization, ensureAccessToken, exchangeAuthorizationCode } from "./oauth.js";
-import { checkExactModel, streamResponse } from "./openai.js";
+import { buildPlanInferenceBody, checkExactModel, streamResponse } from "./openai.js";
 import { loadCredentials } from "./storage.js";
 import { corsHeaders, exactOriginAllowed, makePairCode, safeEqual, safeLog } from "./security.js";
 
@@ -54,6 +55,7 @@ export function createBridgeServer(options = {}) {
     allowedOrigin: options.allowedOrigin || process.env.PLAN_BRIDGE_ALLOWED_ORIGIN || "",
     pairCode: options.pairCode || makePairCode(),
     configDir: options.configDir,
+    model: resolveSelectedModel(options.model || process.env.PLAN_BRIDGE_MODEL || DEFAULT_MODEL),
     maxCalls: Number.isInteger(options.maxCalls) ? options.maxCalls : Math.max(0, Number(process.env.PLAN_BRIDGE_MAX_CALLS || 1)),
     fetchImpl: options.fetchImpl || fetch,
     jwks: options.jwks || null,
@@ -65,7 +67,7 @@ export function createBridgeServer(options = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${LOOPBACK_HOST}`);
     const origin = String(req.headers.origin || "");
-    safeLog(config.logger, "request", { method: req.method, path: url.pathname, origin });
+    safeLog(config.logger, "request", { method: req.method, path: url.pathname, origin, model: config.model });
 
     if (req.method === "OPTIONS") {
       const wantsPna = String(req.headers["access-control-request-private-network"] || "").toLowerCase() === "true";
@@ -123,7 +125,7 @@ export function createBridgeServer(options = {}) {
         return json(res, 200, {
           ok: true,
           signed_in: Boolean(creds),
-          exact_model: EXACT_MODEL,
+          exact_model: config.model,
           calls_used: calls,
           max_calls: config.maxCalls,
           loopback_only: true,
@@ -140,16 +142,28 @@ export function createBridgeServer(options = {}) {
 
       if (req.method === "GET" && url.pathname === "/api/models") {
         const token = await ensureAccessToken({ fetchImpl: config.fetchImpl, configDir: config.configDir, jwks: config.jwks });
-        const result = await checkExactModel(token, { fetchImpl: config.fetchImpl });
-        return json(res, 200, { ok: true, exact_model: EXACT_MODEL, exact_model_available: result.exact }, cors);
+        const result = await checkExactModel(token, { fetchImpl: config.fetchImpl, model: config.model });
+        return json(res, 200, { ok: true, exact_model: config.model, exact_model_available: result.exact }, cors);
       }
 
       if (req.method === "POST" && url.pathname === "/api/llm") {
-        if (config.maxCalls >= 0 && calls >= config.maxCalls) return json(res, 429, { ok: false, error: "local_call_limit_reached", provider_call_performed: false }, cors);
+        if (config.maxCalls >= 0 && calls >= config.maxCalls) {
+          return json(res, 429, { ok: false, error: "local_call_limit_reached", provider_call_performed: false }, cors);
+        }
+
         const body = await readJson(req);
+        try {
+          buildPlanInferenceBody(body, { model: config.model });
+        } catch (error) {
+          return json(res, 400, { ok: false, error: String(error.message).slice(0, 180), provider_call_performed: false }, cors);
+        }
+
         const token = await ensureAccessToken({ fetchImpl: config.fetchImpl, configDir: config.configDir, jwks: config.jwks });
-        const modelGate = await checkExactModel(token, { fetchImpl: config.fetchImpl });
-        if (!modelGate.exact) return json(res, 409, { ok: false, error: "exact_model_not_available", model: EXACT_MODEL, provider_call_performed: false }, cors);
+        const modelGate = await checkExactModel(token, { fetchImpl: config.fetchImpl, model: config.model });
+        if (!modelGate.exact) {
+          return json(res, 409, { ok: false, error: "exact_model_not_available", model: config.model, provider_call_performed: false }, cors);
+        }
+
         calls += 1;
         res.writeHead(200, {
           "content-type": "text/event-stream; charset=utf-8",
@@ -158,10 +172,12 @@ export function createBridgeServer(options = {}) {
           "x-content-type-options": "nosniff",
           ...cors,
         });
+
         let terminalSent = false;
         try {
           const result = await streamResponse(token, body, {
             fetchImpl: config.fetchImpl,
+            model: config.model,
             onDelta(delta) {
               res.write(`event: delta\ndata: ${JSON.stringify({ text: delta })}\n\n`);
             },
@@ -170,7 +186,9 @@ export function createBridgeServer(options = {}) {
           res.write(`event: completed\ndata: ${JSON.stringify({ ok: true, model: result.model, completed: true, usage: result.usage, provider_call_performed: true })}\n\n`);
           return res.end();
         } catch (error) {
-          if (!terminalSent) res.write(`event: error\ndata: ${JSON.stringify({ ok: false, error: String(error.message).slice(0, 180), provider_call_performed: true })}\n\n`);
+          if (!terminalSent) {
+            res.write(`event: error\ndata: ${JSON.stringify({ ok: false, error: String(error.message).slice(0, 180), provider_call_performed: true })}\n\n`);
+          }
           return res.end();
         }
       }

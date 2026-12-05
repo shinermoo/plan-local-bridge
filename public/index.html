@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>plan-local-bridge</title>
-<style>body{font:16px system-ui;max-width:720px;margin:48px auto;padding:0 20px;line-height:1.55}input,textarea,button{font:inherit}input,textarea{width:100%;box-sizing:border-box;padding:10px;margin:5px 0 12px}button{padding:9px 14px;margin-right:8px}.row{margin:18px 0}.log{white-space:pre-wrap;background:#f4f4f4;padding:14px;border-radius:8px;min-height:80px}</style></head>
+<style>body{font:16px system-ui;max-width:720px;margin:48px auto;padding:0 20px;line-height:1.55}input,textarea,button{font:inherit}input,textarea{width:100%;box-sizing:border-box;padding:10px;margin:5px 0 12px}button{padding:9px 14px;margin-right:8px}.row{margin:18px 0}.log{white-space:pre-wrap;background:#f4f4f4;padding:14px;border-radius:8px;min-height:80px}code{background:#f4f4f4;padding:.1em .3em;border-radius:4px}</style></head>
 <body>
 <h1>plan-local-bridge</h1>
 <p>Loopback-only ChatGPT plan bridge. Tokens stay in protected local storage and are never returned to this page.</p>
+<p>Selected exact model: <code id="selected-model">unknown until Status</code></p>
 <div class="row"><label>Pairing code from the terminal<input id="pair" autocomplete="off"></label></div>
 <div class="row"><button id="status">Status</button><button id="login">Continue with ChatGPT</button><button id="models">Check exact model</button></div>
 <div class="row"><label>Standalone test instructions<textarea id="instructions" rows="3">Answer concisely.</textarea></label><label>User message<textarea id="message" rows="3">Say exactly: local bridge ready.</textarea></label><button id="infer">Run one streamed test</button></div>
 <div class="log" id="log">Ready.</div>
 <script>
-const $=s=>document.querySelector(s), log=$("#log");
+const $=s=>document.querySelector(s), log=$("#log"), selectedLabel=$("#selected-model");
+let selectedModel="";
 const headers=()=>({"content-type":"application/json","x-plan-bridge-code":$("#pair").value.trim()});
 async function jsonReq(path, opts={}){const r=await fetch(path,{...opts,headers:{...headers(),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||`HTTP ${r.status}`);return d;}
-$("#status").onclick=async()=>{try{log.textContent=JSON.stringify(await jsonReq("/api/status"),null,2)}catch(e){log.textContent=e.message}};
+async function refreshStatus(){const d=await jsonReq("/api/status");selectedModel=d.exact_model||"";selectedLabel.textContent=selectedModel||"unknown";return d;}
+$("#status").onclick=async()=>{try{log.textContent=JSON.stringify(await refreshStatus(),null,2)}catch(e){log.textContent=e.message}};
 $("#login").onclick=async()=>{try{const d=await jsonReq("/auth/start",{method:"POST",body:"{}"});location.href=d.authorization_url}catch(e){log.textContent=e.message}};
-$("#models").onclick=async()=>{try{log.textContent=JSON.stringify(await jsonReq("/api/models"),null,2)}catch(e){log.textContent=e.message}};
-$("#infer").onclick=async()=>{try{log.textContent="";const r=await fetch("/api/llm",{method:"POST",headers:headers(),body:JSON.stringify({model:"gpt-5.6-sol",instructions:$("#instructions").value,input:[{role:"user",content:$("#message").value}],store:false,stream:true,reasoning:{effort:"low"}})});if(!r.ok){const d=await r.json();throw new Error(d.error||`HTTP ${r.status}`)}const reader=r.body.getReader(),dec=new TextDecoder();let buf="";while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf("\n\n"))>=0){const f=buf.slice(0,i);buf=buf.slice(i+2);const ev=/^event:\s*(.+)$/m.exec(f)?.[1];const raw=/^data:\s*(.+)$/m.exec(f)?.[1];if(!raw)continue;const d=JSON.parse(raw);if(ev==="delta")log.textContent+=d.text;if(ev==="completed")log.textContent+="\n\n[response.completed · "+d.model+"]";if(ev==="error")throw new Error(d.error)}}}catch(e){log.textContent+="\nERROR: "+e.message}};
+$("#models").onclick=async()=>{try{const d=await jsonReq("/api/models");selectedModel=d.exact_model||selectedModel;selectedLabel.textContent=selectedModel||"unknown";log.textContent=JSON.stringify(d,null,2)}catch(e){log.textContent=e.message}};
+$("#infer").onclick=async()=>{try{if(!selectedModel)await refreshStatus();log.textContent="";const r=await fetch("/api/llm",{method:"POST",headers:headers(),body:JSON.stringify({model:selectedModel,instructions:$("#instructions").value,input:[{role:"user",content:$("#message").value}],store:false,stream:true,reasoning:{effort:"low"}})});if(!r.ok){const d=await r.json();throw new Error(d.error||`HTTP ${r.status}`)}const reader=r.body.getReader(),dec=new TextDecoder();let buf="";while(true){const {done,value}=await reader.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf("\n\n"))>=0){const f=buf.slice(0,i);buf=buf.slice(i+2);const ev=/^event:\s*(.+)$/m.exec(f)?.[1];const raw=/^data:\s*(.+)$/m.exec(f)?.[1];if(!raw)continue;const d=JSON.parse(raw);if(ev==="delta")log.textContent+=d.text;if(ev==="completed")log.textContent+="\n\n[response.completed · "+d.model+"]";if(ev==="error")throw new Error(d.error)}}}catch(e){log.textContent+="\nERROR: "+e.message}};
 </script>
 </body></html>

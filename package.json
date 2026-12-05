@@ -1,6 +1,6 @@
 {
   "name": "plan-local-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Loopback-only OpenAI Sign in with ChatGPT bridge for ChatGPT plan Responses API usage.",
   "type": "module",
   "private": false,

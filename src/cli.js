@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { EXACT_MODEL, LOOPBACK_HOST } from "./constants.js";
+import { LOOPBACK_HOST, resolveSelectedModel } from "./constants.js";
 import { listenBridge } from "./server.js";
 import { ensureAccessToken } from "./oauth.js";
 import { checkExactModel } from "./openai.js";
@@ -17,11 +17,14 @@ async function openBrowser(url) {
 }
 
 async function main() {
+  const selectedModel = resolveSelectedModel();
+
   if (command === "serve" || command === "login") {
-    const bridge = await listenBridge();
+    const bridge = await listenBridge({ model: selectedModel });
     const address = bridge.server.address();
     const localUrl = `http://${LOOPBACK_HOST}:${address.port}/`;
     process.stdout.write(`plan-local-bridge listening on ${LOOPBACK_HOST}:${address.port}\n`);
+    process.stdout.write(`Selected exact model: ${bridge.config.model}\n`);
     process.stdout.write(`Pairing code: ${bridge.config.pairCode}\n`);
     process.stdout.write(`Local test page: ${localUrl}\n`);
     process.stdout.write(`Allowed remote Origin: ${bridge.config.allowedOrigin || "disabled (local UI only)"}\n`);
@@ -35,8 +38,8 @@ async function main() {
 
   if (command === "models") {
     const token = await ensureAccessToken();
-    const gate = await checkExactModel(token);
-    process.stdout.write(`${EXACT_MODEL}: ${gate.exact ? "available" : "not available"}\n`);
+    const gate = await checkExactModel(token, { model: selectedModel });
+    process.stdout.write(`${selectedModel}: ${gate.exact ? "available" : "not available"}\n`);
     process.exitCode = gate.exact ? 0 : 2;
     return;
   }
