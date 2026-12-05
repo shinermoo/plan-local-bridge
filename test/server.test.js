@@ -96,6 +96,7 @@ test("model gate blocks inference before Responses call and no fallback occurs",
   assert.equal(seen.filter((u) => u.endsWith("/v1/responses")).length, 0);
 });
 
+
 test("SSE terminal events disclose only whether an inference call was attempted", async (t) => {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
