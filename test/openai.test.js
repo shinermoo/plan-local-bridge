@@ -12,8 +12,9 @@ const base = (model = "gpt-5.6-sol") => ({
   reasoning: { effort: "low" },
 });
 
-test("selected model allowlist keeps 5.6 default and permits explicit 6.2 only", () => {
+test("selected model allowlist keeps 5.6 default and permits explicit 6 and 6.2 only", () => {
   assert.equal(resolveSelectedModel("gpt-5.6-sol"), "gpt-5.6-sol");
+  assert.equal(resolveSelectedModel("gpt-6-sol"), "gpt-6-sol");
   assert.equal(resolveSelectedModel("gpt-6.2-sol"), "gpt-6.2-sol");
   assert.throws(() => resolveSelectedModel("gpt-6.2"), /unsupported_exact_model/);
   assert.throws(() => resolveSelectedModel("gpt-6.2-astra"), /unsupported_exact_model/);
@@ -22,13 +23,16 @@ test("selected model allowlist keeps 5.6 default and permits explicit 6.2 only",
 test("exact-model gate accepts only the selected visible exact slug", async () => {
   const fetchImpl = async () => new Response(JSON.stringify({ models: [
     { slug: "gpt-5.6-sol", visibility: "list" },
+    { slug: "gpt-6-sol", visibility: "list" },
     { slug: "gpt-6.2-sol", visibility: "list" },
   ]}), { status: 200, headers: { "content-type": "application/json" } });
 
   const five = await checkExactModel("token", { fetchImpl, model: "gpt-5.6-sol" });
-  const six = await checkExactModel("token", { fetchImpl, model: "gpt-6.2-sol" });
+  const six = await checkExactModel("token", { fetchImpl, model: "gpt-6-sol" });
+  const sixTwo = await checkExactModel("token", { fetchImpl, model: "gpt-6.2-sol" });
   assert.equal(five.exact, true);
   assert.equal(six.exact, true);
+  assert.equal(sixTwo.exact, true);
 
   const missing = await checkExactModel("token", {
     fetchImpl: async () => new Response(JSON.stringify({ models: [
