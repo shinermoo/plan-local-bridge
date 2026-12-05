@@ -12,6 +12,7 @@ export const DYNAMIC_CLIENT_ID = "dynamic_agent_client";
 export const DEFAULT_MODEL = "gpt-5.6-sol";
 export const ALLOWED_EXACT_MODELS = Object.freeze([
   "gpt-5.6-sol",
+  "gpt-6-sol",
   "gpt-6.2-sol",
 ]);
 export const EXACT_MODEL = DEFAULT_MODEL;
