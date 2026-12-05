@@ -35,6 +35,7 @@ gpt-5.6-sol
 To run against a different explicitly supported exact model, set `PLAN_BRIDGE_MODEL` at process start. The current bridge allowlist is intentionally small:
 
 - `gpt-5.6-sol`
+- `gpt-6-sol`
 - `gpt-6.2-sol`
 
 No alias, model substitution, or fallback is performed.
@@ -42,6 +43,14 @@ No alias, model substitution, or fallback is performed.
 For local standalone use:
 
 ```bash
+npm start
+```
+
+For an explicit GPT-6 Sol test:
+
+```bash
+PLAN_BRIDGE_MODEL="gpt-6-sol" \
+PLAN_BRIDGE_MAX_CALLS=1 \
 npm start
 ```
 
