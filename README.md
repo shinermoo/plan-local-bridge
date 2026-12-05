@@ -97,7 +97,7 @@ Inference is considered successful only after the OpenAI SSE stream contains `re
 When `PLAN_BRIDGE_ALLOWED_ORIGIN` is set:
 
 - CORS allows exactly that Origin, never `*`.
-- Private Network Access preflight is answered only for that exact Origin.
+- Private Network Access preflight is answered only for that Origin.
 - The browser must send `X-Plan-Bridge-Code` with the process-local pairing code.
 - Pairing codes are not persisted by the bridge.
 - Use browser `sessionStorage`, not `localStorage`, if an integrating UI retains the pairing code for the current tab/session.
